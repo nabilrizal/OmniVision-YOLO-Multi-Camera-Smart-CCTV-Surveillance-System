@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+env/
+.env
+
+# YOLO Models
+*.pt
+*.engine
+*.onnx
+
+# Application specific (local states & generated files)
+train-asset/
+uploads/
+roi.json
+roi_multi.json
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+.DS_Store

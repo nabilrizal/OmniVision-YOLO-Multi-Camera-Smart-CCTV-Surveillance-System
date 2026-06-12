@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YOLOv8 Multi-Camera Monitor</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        .video-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 1rem;
+            width: 100%;
+            height: 100%;
+            align-content: start;
+        }
+        .video-item {
+            position: relative;
+            background: rgba(0,0,0,0.3);
+            border-radius: 12px;
+            overflow: hidden;
+            border: 2px solid transparent;
+            transition: all 0.2s;
+            cursor: pointer;
+            aspect-ratio: 16/9;
+        }
+        .video-item.active {
+            border-color: var(--primary);
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.5);
+        }
+        .video-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: fill;
+        }
+        .video-item canvas {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 5;
+        }
+        .video-title {
+            position: absolute;
+            top: 10px; left: 10px;
+            background: rgba(0,0,0,0.7);
+            padding: 4px 10px;
+            border-radius: 6px;
+            color: white;
+            z-index: 10;
+            font-size: 0.9rem;
+        }
+        .video-actions {
+            position: absolute;
+            top: 10px; right: 10px;
+            z-index: 10;
+            display: flex;
+            gap: 5px;
+        }
+        .btn-small {
+            padding: 4px 8px;
+            font-size: 0.8rem;
+        }
+        .video-item.fullscreen {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100vw;
+            height: 100vh;
+            max-width: calc(100vh * 16 / 9);
+            max-height: calc(100vw * 9 / 16);
+            z-index: 9999;
+            border-radius: 0;
+            background: black;
+            border: none;
+            box-shadow: 0 0 0 100vmax black;
+        }
+        .video-item.fullscreen img {
+            object-fit: fill;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="logo-area">
+                <h1>YOLOv8 Multi-Camera</h1>
+                <span class="badge" id="global-status-badge">Running</span>
+            </div>
+            <div class="header-stats">
+                <div class="stat-pill">
+                    <span class="label">Total System Detections</span>
+                    <span class="value" id="header-total">0</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-layout">
+            <!-- Sidebar Controls -->
+            <aside class="sidebar" style="overflow-y: auto; max-height: calc(100vh - 80px);">
+                
+                <div class="card">
+                    <h2>📷 Add Camera</h2>
+                    <div class="form-group">
+                        <label>Camera Name</label>
+                        <input type="text" id="new_cam_name" placeholder="e.g., Lobby" style="width: 100%; padding: 0.5rem; border-radius: 6px;">
+                    </div>
+                    <div class="form-group">
+                        <label>Stream URL / Device ID</label>
+                        <input type="text" id="new_cam_url" placeholder="RTSP URL or 0" style="width: 100%; padding: 0.5rem; border-radius: 6px;">
+                    </div>
+                    <button class="btn btn-primary" onclick="addCamera()" style="width: 100%;">+ Add Camera</button>
+                </div>
+
+                <div class="card" id="selected-cam-card" style="display: none;">
+                    <h2>⚙️ Selected Camera: <span id="sel_cam_name" style="color: var(--primary);">None</span></h2>
+                    
+                    <div class="form-group">
+                        <label for="task_mode">Task Mode</label>
+                        <select id="task_mode" onchange="changeTaskMode(this.value)" style="width: 100%; padding: 0.75rem; border-radius: 8px; background: rgba(0,0,0,0.2); color: var(--text-primary); border: 1px solid var(--border);">
+                            <option value="detect">Detection</option>
+                            <option value="segment">Segmentation</option>
+                            <option value="classify">Classification</option>
+                            <option value="pose">Pose</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="model_select">AI Model</label>
+                        <select id="model_select" onchange="changeModel(this.value)" style="width: 100%; padding: 0.75rem; border-radius: 8px; background: rgba(0,0,0,0.2); color: var(--text-primary); border: 1px solid var(--border);">
+                            <option value="">Loading models...</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="tracker_select">Tracking Mode</label>
+                        <select id="tracker_select" onchange="changeTracker(this.value)" style="width: 100%; padding: 0.75rem; border-radius: 8px; background: rgba(0,0,0,0.2); color: var(--text-primary); border: 1px solid var(--border);">
+                            <option value="off">Off (Detection Only)</option>
+                            <option value="bytetrack">YOLO ByteTrack</option>
+                            <option value="deepsort">DeepSORT</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group" style="display: flex; align-items: center; gap: 8px; margin-top: 1rem;">
+                        <input type="checkbox" id="use_scraper" onchange="updateSelectedConfig('use_scraper', this.checked)" style="width: auto; cursor: pointer;">
+                        <label for="use_scraper" style="margin: 0; cursor: pointer; display: inline;">Playwright Scraper Mode</label>
+                    </div>
+
+                    <div class="form-group" style="display: flex; align-items: center; gap: 8px; margin-top: 0.5rem;">
+                        <input type="checkbox" id="auto_screenshot" onchange="updateSelectedConfig('auto_screenshot', this.checked)" style="width: auto; cursor: pointer;">
+                        <label for="auto_screenshot" style="margin: 0; cursor: pointer; display: inline;">Auto-Screenshot</label>
+                    </div>
+
+                    <div class="form-group" style="display: flex; align-items: center; gap: 8px; margin-top: 0.5rem;">
+                        <input type="checkbox" id="use_roi" onchange="changeROIEnabled(this.checked)" style="width: auto; cursor: pointer;">
+                        <label for="use_roi" style="margin: 0; cursor: pointer; display: inline;">Enable ROI</label>
+                    </div>
+
+                    <div class="form-group" id="roi_controls" style="display: none; margin-top: 0.5rem;">
+                        <button id="btn_draw_roi" class="btn btn-primary" onclick="toggleDrawROI()" style="width: 100%; margin-bottom: 0.5rem;">
+                            ✏️ Draw ROI
+                        </button>
+                        <button id="btn_clear_roi" class="btn btn-danger" onclick="clearROI()" style="width: 100%;">
+                            🗑️ Clear ROI
+                        </button>
+                    </div>
+
+                    <div class="form-group" style="margin-top: 1rem;">
+                        <label>Confidence: <span id="conf_val">0.35</span></label>
+                        <input type="range" id="conf_slider" min="0.1" max="1.0" step="0.05" value="0.35" onchange="updateSelectedConfig('conf_threshold', this.value); document.getElementById('conf_val').textContent=this.value;">
+                    </div>
+                </div>
+
+                <div class="card" id="selected-stats-card" style="display: none;">
+                    <h2>📊 <span id="stat_cam_name">Camera</span> Stats</h2>
+                    <div class="stats-grid" id="stats-container">
+                        <!-- Stats will be populated here -->
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Video Area -->
+            <section class="video-section">
+                <div class="video-grid" id="video_grid">
+                    <!-- Cameras dynamically injected here -->
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
