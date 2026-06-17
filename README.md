@@ -198,6 +198,7 @@ Sistem tidak menggunakan WebSocket untuk menghindari overhead memori. Sinkronisa
 
 ### 3. Category Filter
 Sistem dapat memberikan filter terkait apa saja yang perlu di deteksi dan nantinya akan berpengaruh langsung pada global setting dan tracking yang sedang berjalan
+
 ---
 
 ## Project Structure
