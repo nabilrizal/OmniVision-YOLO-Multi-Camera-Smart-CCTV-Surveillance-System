@@ -194,6 +194,8 @@ Penerapan *Singleton Design Pattern* berindeks kamus untuk model AI memastikan m
 ### 3. Stateless REST Polling
 Sistem tidak menggunakan WebSocket untuk menghindari overhead memori. Sinkronisasi *State* berjalan melalui *HTTP GET Polling* murni, menjaga *Browser Memory* tetap ringan meski dibiarkan berhari-hari.
 
+### 3. Category Filter
+Sistem dapat memberikan filter terkait apa saja yang perlu di deteksi dan nantinya akan berpengaruh langsung pada global setting dan tracking yang sedang berjalan
 ---
 
 ## Project Structure
