@@ -60,8 +60,8 @@ CFG = {
 
     # ── Kelas yang ditampilkan ──────────────────
     # None = tampilkan semua kelas
-    # Contoh filter hanya orang & kendaraan: [0, 1, 2, 3, 5, 7]
-    "filter_classes": None,
+    # Contoh filter hanya orang & kendaraan: [0, 2, 3, 5, 7]
+    "filter_classes": [0, 2, 3, 5, 7],
 
     # ── ROI (Region of Interest) ────────────────
     "use_roi"       : False,
@@ -604,10 +604,10 @@ def run(cfg: dict, logger: logging.Logger):
                 logger.info("Paused.")
 
             elif key == ord("f"):
-                # Toggle filter — tampilkan semua atau hanya manusia+kendaraan
+                # Toggle filter — tampilkan semua atau hanya filter
                 if cfg["filter_classes"] is None:
-                    cfg["filter_classes"] = [0, 1, 2, 3, 5, 7]
-                    logger.info("Filter aktif: person, bicycle, car, motorcycle, bus, truck")
+                    cfg["filter_classes"] = [0, 2, 3, 5, 7]
+                    logger.info("Filter aktif: person, car, motorcycle, bus, truck")
                 else:
                     cfg["filter_classes"] = None
                     logger.info("Filter dinonaktifkan — tampilkan semua kelas.")

@@ -40,6 +40,10 @@ TRACKER = "bytetrack.yaml"
 model_lock = threading.Lock()
 models_pool = {}
 
+GLOBAL_CONFIG = {
+    'filter_classes': [0, 2, 3, 5, 7]
+}
+
 def get_or_load_model(model_name):
     if model_name not in models_pool:
         logger.info(f"Loading YOLO model: {model_name} on device {DEVICE}")
@@ -81,7 +85,7 @@ class StreamContext:
             'conf_threshold': config.get('conf_threshold', 0.35),
             'iou_threshold': config.get('iou_threshold', 0.5),
             'imgsz': 640,
-            'filter_classes': [0, 1, 2, 3, 5, 7],
+            'filter_classes': list(GLOBAL_CONFIG['filter_classes']),
             'frame_width': 0,
             'frame_height': 0,
             'use_roi': config.get('use_roi', False),
@@ -98,6 +102,7 @@ class StreamContext:
             
         self.detection_count = defaultdict(int)
         self.tracked_ids = set()
+        self.track_start_times = {}
         self.current_hour = datetime.now().hour
         
         self.capture_thread = None
@@ -129,8 +134,8 @@ def init_default_stream():
         rois = load_all_roi()
         default_roi = rois.get(default_id, [])
         streams[default_id] = StreamContext(default_id, {
-            'name': 'Main Gate CCTV',
-            'cctv_url': "https://zmcctv.sukoharjokab.go.id/zm/cgi-bin/nph-zms?mode=jpeg&monitor=75&scale=100&maxfps=15&buffer=1000&user=user&pass=user",
+            'name': 'Simpang Bale Padi',
+            'cctv_url': "https://zmcctv.sukoharjokab.go.id/zm/cgi-bin/nph-zms?mode=jpeg&monitor=80&scale=100&maxfps=30&buffer=100&user=user&pass=user",
             'roi_normalized': default_roi
         })
 
@@ -314,13 +319,19 @@ def render_detections(ctx: StreamContext, frame, results, tracks=None):
             
             if track_key not in ctx.tracked_ids:
                 ctx.tracked_ids.add(track_key)
+                ctx.track_start_times[track_key] = time.time()
                 ctx.detection_count[cls_name] += 1
                 if ctx.config['auto_screenshot']:
                     save_train_asset(frame, cls_name, track_id)
                 
             color = CLASS_COLORS[cls_id % len(CLASS_COLORS)]
             cv2.rectangle(annotated_frame, (x1, y1), (x2, y2), color, 2)
-            label = f"#{track_id} {cls_name} {conf:.2f}"
+            
+            start_time = ctx.track_start_times.get(track_key, time.time())
+            time_in_frame = time.time() - start_time
+            speed = 40.0 / time_in_frame if time_in_frame > 0.1 else 0.0
+            
+            label = f"#{track_id} {cls_name} {conf:.2f} {speed:.1f}km/h"
             
             (lw, lh), baseline = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 1)
             cv2.rectangle(annotated_frame, (x1, y1 - lh - baseline - 4), (x1 + lw + 4, y1), color, -1)
@@ -358,6 +369,7 @@ def render_detections(ctx: StreamContext, frame, results, tracks=None):
                 track_key = (cls_name, track_id)
                 if track_key not in ctx.tracked_ids:
                     ctx.tracked_ids.add(track_key)
+                    ctx.track_start_times[track_key] = time.time()
                     if track_id >= 0:
                         ctx.detection_count[cls_name] += 1
                     elif track_id == -1 and 'tracker_off' not in ctx.tracked_ids:
@@ -371,7 +383,10 @@ def render_detections(ctx: StreamContext, frame, results, tracks=None):
                 cv2.rectangle(annotated_frame, (x1, y1), (x2, y2), color, 2)
                 
                 if track_id >= 0:
-                    label = f"#{track_id} {cls_name} {conf:.2f}"
+                    start_time = ctx.track_start_times.get(track_key, time.time())
+                    time_in_frame = time.time() - start_time
+                    speed = 40.0 / time_in_frame if time_in_frame > 0.1 else 0.0
+                    label = f"#{track_id} {cls_name} {conf:.2f} {speed:.1f}km/h"
                 else:
                     label = f"{cls_name} {conf:.2f}"
                     
@@ -396,6 +411,7 @@ def inference_worker(ctx: StreamContext):
             if now.hour != ctx.current_hour:
                 ctx.detection_count.clear()
                 ctx.tracked_ids.clear()
+                ctx.track_start_times.clear()
                 ctx.current_hour = now.hour
 
             with model_lock:
@@ -509,6 +525,18 @@ def manage_streams():
         s_id = str(uuid.uuid4())[:8]
         streams[s_id] = StreamContext(s_id, data)
         return jsonify({'status': 'success', 'stream_id': s_id})
+
+@app.route('/api/global_config', methods=['GET', 'POST'])
+def manage_global_config():
+    if request.method == 'GET':
+        return jsonify(GLOBAL_CONFIG)
+    elif request.method == 'POST':
+        data = request.json or {}
+        if 'filter_classes' in data:
+            GLOBAL_CONFIG['filter_classes'] = data['filter_classes']
+            for ctx in streams.values():
+                ctx.config['filter_classes'] = list(GLOBAL_CONFIG['filter_classes'])
+        return jsonify({'status': 'success'})
 
 @app.route('/api/streams/<stream_id>', methods=['DELETE'])
 def delete_stream(stream_id):

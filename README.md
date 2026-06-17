@@ -34,6 +34,7 @@ Aplikasi ini adalah sistem pemantauan cerdas berbasis web (*Web-based Dashboard*
 5. **Region of Interest (ROI) Mapping:** Fitur pembatasan area deteksi presisi menggunakan gambar poligon matematis di sisi klien (UI) yang ditarik ukurannya secara dinamis dan diproyeksikan ke skala resolusi asli di sisi peladen (*backend*).
 6. **Automated Dataset Gathering (Auto-Screenshot):** Fitur panen aset (*asset harvesting*) yang otomatis mengisolasi dan menyimpan gambar kendaraan/objek beserta riwayat deteksinya ketika objek dilacak pertama kali, guna memperkaya basis data pelatihan AI di masa depan.
 7. **Contextual UI Controls:** Panel kendali cerdas (*Confidence, Tracker, ROI*) yang otomatis menargetkan instruksi modifikasi hanya pada kamera yang sedang disorot/dipilih pengguna.
+8. **Global Object Filtering:** Filter kelas terpusat (Person, Car, Motorcycle, Bus, Truck) yang dapat diaktifkan/dinonaktifkan secara global untuk membatasi fokus deteksi, penghitungan statistik, dan pemanenan dataset di seluruh kamera secara serentak.
 
 ---
 
@@ -179,6 +180,7 @@ Aplikasi mengandalkan REST API untuk berkomunikasi antar frontend dan backend.
 | POST | `/api/stop_stream/<id>` | Hentikan proses kamera | Menghentikan *worker threads* |
 | POST | `/api/interact/<id>` | Kontrol Playwright | `{ type: "click", x: 10, y: 10 }` |
 | POST | `/api/config/<id>` | Update konfigurasi | `{ conf_threshold: 0.5, use_roi: true }` |
+| GET/POST | `/api/global_config` | Konfigurasi Global | Kelola filter kelas objek serentak `GLOBAL_CONFIG` |
 | GET | `/video_feed/<id>` | Aliran video | Rute khusus *Multipart MJPEG Stream* |
 
 ---

@@ -103,6 +103,21 @@
             <aside class="sidebar" style="overflow-y: auto; max-height: calc(100vh - 80px);">
                 
                 <div class="card">
+                    <h2>🌍 Global Settings</h2>
+                    <div class="form-group">
+                        <label>Detect Objects</label>
+                        <div style="display: flex; flex-direction: column; gap: 5px; margin-top: 5px;">
+                            <label><input type="checkbox" class="global-filter-cb" value="0" checked> Person</label>
+                            <label><input type="checkbox" class="global-filter-cb" value="2" checked> Car</label>
+                            <label><input type="checkbox" class="global-filter-cb" value="3" checked> Motorcycle</label>
+                            <label><input type="checkbox" class="global-filter-cb" value="5" checked> Bus</label>
+                            <label><input type="checkbox" class="global-filter-cb" value="7" checked> Truck</label>
+                        </div>
+                        <button class="btn btn-primary" onclick="updateGlobalFilter()" style="width: 100%; margin-top: 10px;">Apply Filter</button>
+                    </div>
+                </div>
+
+                <div class="card">
                     <h2>📷 Add Camera</h2>
                     <div class="form-group">
                         <label>Camera Name</label>

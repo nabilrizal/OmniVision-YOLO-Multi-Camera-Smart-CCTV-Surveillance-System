@@ -15,8 +15,42 @@ const selStatsCard = document.getElementById('selected-stats-card');
 document.addEventListener('DOMContentLoaded', () => {
     fetchStreams();
     fetchModels();
+    fetchGlobalConfig();
     statusInterval = setInterval(fetchStreams, 2000);
 });
+
+async function fetchGlobalConfig() {
+    try {
+        const res = await fetch('/api/global_config');
+        const data = await res.json();
+        if (data.filter_classes) {
+            document.querySelectorAll('.global-filter-cb').forEach(cb => {
+                cb.checked = data.filter_classes.includes(parseInt(cb.value));
+            });
+        }
+    } catch (e) { console.error('Error fetching global config:', e); }
+}
+
+async function updateGlobalFilter() {
+    const selected = [];
+    document.querySelectorAll('.global-filter-cb:checked').forEach(cb => {
+        selected.push(parseInt(cb.value));
+    });
+    
+    // Pass -1 if empty so YOLO doesn't detect all classes when none are selected
+    if (selected.length === 0) {
+        selected.push(-1);
+    }
+
+    try {
+        await fetch('/api/global_config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filter_classes: selected })
+        });
+        alert('Global filter applied successfully!');
+    } catch (e) { console.error('Error updating global config:', e); }
+}
 
 async function fetchStreams() {
     try {
