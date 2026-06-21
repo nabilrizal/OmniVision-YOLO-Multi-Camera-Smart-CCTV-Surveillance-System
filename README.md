@@ -35,6 +35,9 @@ Aplikasi ini adalah sistem pemantauan cerdas berbasis web (*Web-based Dashboard*
 6. **Automated Dataset Gathering (Auto-Screenshot):** Fitur panen aset (*asset harvesting*) yang otomatis mengisolasi dan menyimpan gambar kendaraan/objek beserta riwayat deteksinya ketika objek dilacak pertama kali, guna memperkaya basis data pelatihan AI di masa depan.
 7. **Contextual UI Controls:** Panel kendali cerdas (*Confidence, Tracker, ROI*) yang otomatis menargetkan instruksi modifikasi hanya pada kamera yang sedang disorot/dipilih pengguna.
 8. **Global Object Filtering:** Filter kelas terpusat (Person, Car, Motorcycle, Bus, Truck) yang dapat diaktifkan/dinonaktifkan secara global untuk membatasi fokus deteksi, penghitungan statistik, dan pemanenan dataset di seluruh kamera secara serentak.
+9. **Global Auto Enhance:** Fitur pencerahan (CLAHE) dan penajaman otomatis untuk memulihkan kualitas CCTV redup yang dapat dikendalikan melalui pengaturan global.
+10. **Speed Estimation (Bale Padi):** Implementasi komputasi rasio jarak dunia nyata ke piksel untuk menghitung estimasi kecepatan (km/h) objek pada pandangan CCTV khusus (Simpang Bale Padi).
+11. **Traffic Jam Detection (Early access):** Fitur analitik terpadu untuk mendeteksi status kemacetan jalan (Lancar hingga Macet Total) secara seketika berdasarkan kepadatan jumlah kendaraan dan analisis estimasi kecepatan laju (*average movement speed*) seluruh objek yang dilacak.
 
 ---
 

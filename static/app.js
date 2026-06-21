@@ -28,7 +28,21 @@ async function fetchGlobalConfig() {
                 cb.checked = data.filter_classes.includes(parseInt(cb.value));
             });
         }
+        if (data.auto_enhance !== undefined) {
+            const cb = document.getElementById('global_auto_enhance');
+            if (cb) cb.checked = data.auto_enhance;
+        }
     } catch (e) { console.error('Error fetching global config:', e); }
+}
+
+async function updateGlobalEnhance(enabled) {
+    try {
+        await fetch('/api/global_config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ auto_enhance: enabled })
+        });
+    } catch (e) { console.error('Error updating global enhance:', e); }
 }
 
 async function updateGlobalFilter() {
@@ -169,6 +183,26 @@ function selectStream(s_id) {
     document.getElementById('use_roi').checked = ctx.use_roi;
     document.getElementById('conf_slider').value = ctx.conf_threshold;
     document.getElementById('conf_val').textContent = ctx.conf_threshold;
+    
+    const trafficJamCb = document.getElementById('detect_traffic_jam');
+    if (trafficJamCb) trafficJamCb.checked = ctx.detect_traffic_jam || false;
+    
+    const speedControl = document.getElementById('speed_bale_padi_control');
+    const speedCb = document.getElementById('detect_speed_bale_padi');
+    const speedLbl = document.getElementById('lbl_detect_speed');
+    
+    speedControl.style.display = 'flex';
+    if (ctx.name === 'Simpang Bale Padi') {
+        speedCb.disabled = false;
+        speedCb.checked = ctx.detect_speed_bale_padi || false;
+        speedLbl.textContent = 'Speed Detection (Bale Padi)';
+        speedLbl.style.opacity = '1';
+    } else {
+        speedCb.disabled = true;
+        speedCb.checked = false;
+        speedLbl.textContent = 'Speed Detection (Coming soon)';
+        speedLbl.style.opacity = '0.5';
+    }
     
     const roiControls = document.getElementById('roi_controls');
     roiControls.style.display = ctx.use_roi ? 'block' : 'none';
@@ -328,6 +362,10 @@ function updateStats(stats) {
     container.innerHTML = '';
     if (!stats) return;
     addStatBox('Current Hour', `${stats.current_hour}:00`);
+    if (stats.traffic_status && stats.traffic_status !== 'Tidak Aktif') {
+        addStatBox('Traffic Status', stats.traffic_status);
+        addStatBox('Vehicles Count', stats.current_vehicle_count);
+    }
     if (stats.class_counts) {
         for (const [cls, count] of Object.entries(stats.class_counts)) {
             addStatBox(cls, count);

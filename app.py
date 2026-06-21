@@ -10,6 +10,7 @@ import uuid
 from datetime import datetime
 from collections import defaultdict
 import numpy as np
+import math
 
 from ultralytics import YOLO
 from flask import Flask, render_template, request, jsonify, Response
@@ -41,7 +42,8 @@ model_lock = threading.Lock()
 models_pool = {}
 
 GLOBAL_CONFIG = {
-    'filter_classes': [0, 2, 3, 5, 7]
+    'filter_classes': [0, 2, 3, 5, 7],
+    'auto_enhance': False
 }
 
 def get_or_load_model(model_name):
@@ -89,7 +91,9 @@ class StreamContext:
             'frame_width': 0,
             'frame_height': 0,
             'use_roi': config.get('use_roi', False),
-            'roi_normalized': config.get('roi_normalized', [])
+            'roi_normalized': config.get('roi_normalized', []),
+            'detect_speed_bale_padi': config.get('detect_speed_bale_padi', False),
+            'detect_traffic_jam': config.get('detect_traffic_jam', False)
         }
         self.stop_event = threading.Event()
         self.frame_queue = queue.Queue(maxsize=3)
@@ -103,7 +107,11 @@ class StreamContext:
         self.detection_count = defaultdict(int)
         self.tracked_ids = set()
         self.track_start_times = {}
+        self.track_start_positions = {}
         self.current_hour = datetime.now().hour
+        self.current_vehicle_count = 0
+        self.avg_speed_px_s = 0.0
+        self.traffic_status = 'Tidak Aktif'
         
         self.capture_thread = None
         self.inference_thread = None
@@ -252,6 +260,9 @@ def frame_capture_worker(ctx: StreamContext):
 def render_detections(ctx: StreamContext, frame, results, tracks=None):
     current_model = get_or_load_model(ctx.config['model_name'])
     class_names = current_model.names
+    current_vehicle_count = 0
+    total_speed_px_s = 0.0
+    tracked_vehicle_count = 0
     
     if results is not None and len(results) > 0:
         res = results[0]
@@ -317,9 +328,20 @@ def render_detections(ctx: StreamContext, frame, results, tracks=None):
             cls_name = class_names[cls_id] if cls_id in class_names else str(cls_id)
             track_key = (cls_name, track_id)
             
+            if cls_id in [2, 3, 5, 7]:
+                current_vehicle_count += 1
+                start_time = ctx.track_start_times.get(track_key, time.time())
+                time_in_frame = time.time() - start_time
+                if time_in_frame > 0.5:
+                    start_pos = ctx.track_start_positions.get(track_key, (cx, cy))
+                    dist_px = math.sqrt((cx - start_pos[0])**2 + (cy - start_pos[1])**2)
+                    total_speed_px_s += dist_px / time_in_frame
+                    tracked_vehicle_count += 1
+            
             if track_key not in ctx.tracked_ids:
                 ctx.tracked_ids.add(track_key)
                 ctx.track_start_times[track_key] = time.time()
+                ctx.track_start_positions[track_key] = (cx, cy)
                 ctx.detection_count[cls_name] += 1
                 if ctx.config['auto_screenshot']:
                     save_train_asset(frame, cls_name, track_id)
@@ -329,9 +351,15 @@ def render_detections(ctx: StreamContext, frame, results, tracks=None):
             
             start_time = ctx.track_start_times.get(track_key, time.time())
             time_in_frame = time.time() - start_time
-            speed = 40.0 / time_in_frame if time_in_frame > 0.1 else 0.0
             
-            label = f"#{track_id} {cls_name} {conf:.2f} {speed:.1f}km/h"
+            label = f"#{track_id} {cls_name} {conf:.2f}"
+            if ctx.config.get('detect_speed_bale_padi') and ctx.config.get('name') == 'Simpang Bale Padi':
+                start_pos = ctx.track_start_positions.get(track_key, (cx, cy))
+                dx_m = (cx - start_pos[0]) * (20.35 / w)
+                dy_m = (cy - start_pos[1]) * (43.93 / h)
+                dist_m = math.sqrt(dx_m**2 + dy_m**2)
+                speed = (dist_m / time_in_frame) * 3.6 if time_in_frame > 0.1 else 0.0
+                label += f" {speed:.1f}km/h"
             
             (lw, lh), baseline = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 1)
             cv2.rectangle(annotated_frame, (x1, y1 - lh - baseline - 4), (x1 + lw + 4, y1), color, -1)
@@ -367,9 +395,22 @@ def render_detections(ctx: StreamContext, frame, results, tracks=None):
                 track_id = int(boxes.id[i]) if has_id else -1
                 
                 track_key = (cls_name, track_id)
+                cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+                
+                if cls_id in [2, 3, 5, 7]:
+                    current_vehicle_count += 1
+                    if track_id >= 0:
+                        start_time = ctx.track_start_times.get(track_key, time.time())
+                        time_in_frame = time.time() - start_time
+                        if time_in_frame > 0.5:
+                            start_pos = ctx.track_start_positions.get(track_key, (cx, cy))
+                            dist_px = math.sqrt((cx - start_pos[0])**2 + (cy - start_pos[1])**2)
+                            total_speed_px_s += dist_px / time_in_frame
+                            tracked_vehicle_count += 1
                 if track_key not in ctx.tracked_ids:
                     ctx.tracked_ids.add(track_key)
                     ctx.track_start_times[track_key] = time.time()
+                    ctx.track_start_positions[track_key] = (cx, cy)
                     if track_id >= 0:
                         ctx.detection_count[cls_name] += 1
                     elif track_id == -1 and 'tracker_off' not in ctx.tracked_ids:
@@ -385,8 +426,14 @@ def render_detections(ctx: StreamContext, frame, results, tracks=None):
                 if track_id >= 0:
                     start_time = ctx.track_start_times.get(track_key, time.time())
                     time_in_frame = time.time() - start_time
-                    speed = 40.0 / time_in_frame if time_in_frame > 0.1 else 0.0
-                    label = f"#{track_id} {cls_name} {conf:.2f} {speed:.1f}km/h"
+                    label = f"#{track_id} {cls_name} {conf:.2f}"
+                    if ctx.config.get('detect_speed_bale_padi') and ctx.config.get('name') == 'Simpang Bale Padi':
+                        start_pos = ctx.track_start_positions.get(track_key, (cx, cy))
+                        dx_m = (cx - start_pos[0]) * (20.35 / w)
+                        dy_m = (cy - start_pos[1]) * (43.93 / h)
+                        dist_m = math.sqrt(dx_m**2 + dy_m**2)
+                        speed = (dist_m / time_in_frame) * 3.6 if time_in_frame > 0.1 else 0.0
+                        label += f" {speed:.1f}km/h"
                 else:
                     label = f"{cls_name} {conf:.2f}"
                     
@@ -398,7 +445,52 @@ def render_detections(ctx: StreamContext, frame, results, tracks=None):
     cv2.putText(annotated_frame, f"Model: {ctx.config['model_name']}", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
     cv2.putText(annotated_frame, f"Device: {DEVICE}", (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
                     
+    ctx.current_vehicle_count = current_vehicle_count
+    ctx.avg_speed_px_s = total_speed_px_s / tracked_vehicle_count if tracked_vehicle_count > 0 else 0.0
     return annotated_frame
+
+def dynamic_enhance(frame):
+    # 1. Analisis Karakteristik Frame (Mempelajari Kamera)
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    
+    # Mengukur kontras (standar deviasi intensitas piksel)
+    contrast = np.std(gray)
+    
+    # Mengukur tingkat keburaman/ketajaman (varians dari Laplacian)
+    laplacian_var = cv2.Laplacian(gray, cv2.CV_64F).var()
+    
+    # 2. AUTO CLAHE (Pencerahan & Kontras)
+    lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
+    l, a, b = cv2.split(lab)
+    
+    # Menentukan seberapa kuat efek pencerahan berdasarkan kontras saat ini
+    if contrast < 35:
+        clip_limit = 3.0 # Kontras sangat rendah (sangat pucat/berkabut/gelap)
+    elif contrast < 55:
+        clip_limit = 2.0 # Kontras sedang
+    elif contrast < 75:
+        clip_limit = 1.0 # Kontras cukup baik
+    else:
+        clip_limit = 0.5 # Kontras sudah sangat baik, efek seminimal mungkin
+        
+    clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=(8,8))
+    cl = clahe.apply(l)
+    
+    limg = cv2.merge((cl,a,b))
+    enhanced_frame = cv2.cvtColor(limg, cv2.COLOR_LAB2BGR)
+    
+    # 3. AUTO SHARPENING (Penajaman)
+    # Jika gambar buram (laplacian_var rendah), kita pertajam
+    if laplacian_var < 100:
+        # Sangat buram -> Penajaman tingkat tinggi
+        kernel = np.array([[-1,-1,-1], [-1,9,-1], [-1,-1,-1]])
+        enhanced_frame = cv2.filter2D(enhanced_frame, -1, kernel)
+    elif laplacian_var < 250:
+        # Sedikit buram -> Penajaman tingkat menengah/halus
+        kernel = np.array([[0,-1,0], [-1,5,-1], [0,-1,0]])
+        enhanced_frame = cv2.filter2D(enhanced_frame, -1, kernel)
+        
+    return enhanced_frame
 
 def inference_worker(ctx: StreamContext):
     logger.info(f"[{ctx.stream_id}] Starting inference worker...")
@@ -407,11 +499,16 @@ def inference_worker(ctx: StreamContext):
         try:
             frame = ctx.frame_queue.get(timeout=1)
             
+            # Terapkan Dynamic Enhancement jika diaktifkan secara global
+            if GLOBAL_CONFIG.get('auto_enhance', True):
+                frame = dynamic_enhance(frame)
+            
             now = datetime.now()
             if now.hour != ctx.current_hour:
                 ctx.detection_count.clear()
                 ctx.tracked_ids.clear()
                 ctx.track_start_times.clear()
+                ctx.track_start_positions.clear()
                 ctx.current_hour = now.hour
 
             with model_lock:
@@ -467,6 +564,25 @@ def inference_worker(ctx: StreamContext):
             
             total_detections = sum(ctx.detection_count.values())
             
+            if ctx.config.get('detect_traffic_jam', False):
+                is_slow = False
+                if ctx.current_vehicle_count > 0:
+                    if ctx.avg_speed_px_s < 20.0:  # Ambang batas lambat (dalam piksel/detik)
+                        is_slow = True
+
+                if ctx.current_vehicle_count < 10:
+                    ctx.traffic_status = "Lancar"
+                elif ctx.current_vehicle_count < 20:
+                    ctx.traffic_status = "Padat" if is_slow else "Padat Lancar"
+                elif ctx.current_vehicle_count < 30:
+                    ctx.traffic_status = "Macet" if is_slow else "Padat"
+                elif ctx.current_vehicle_count < 40:
+                    ctx.traffic_status = "Macet Total" if is_slow else "Macet"
+                else:
+                    ctx.traffic_status = "Macet Total"
+            else:
+                ctx.traffic_status = "Tidak Aktif"
+            
             try:
                 ctx.broadcast_queue.put({
                     'type': 'frame',
@@ -475,7 +591,9 @@ def inference_worker(ctx: StreamContext):
                     'stats': {
                         'total_detections': total_detections,
                         'class_counts': dict(ctx.detection_count),
-                        'current_hour': ctx.current_hour
+                        'current_hour': ctx.current_hour,
+                        'current_vehicle_count': ctx.current_vehicle_count,
+                        'traffic_status': ctx.traffic_status
                     }
                 }, block=False)
             except queue.Full:
@@ -510,10 +628,14 @@ def manage_streams():
                 'model_name': ctx.config['model_name'],
                 'task_mode': ctx.config['task_mode'],
                 'roi_normalized': ctx.config['roi_normalized'],
+                'detect_speed_bale_padi': ctx.config.get('detect_speed_bale_padi', False),
+                'detect_traffic_jam': ctx.config.get('detect_traffic_jam', False),
                 'stats': {
                     'total_detections': sum(ctx.detection_count.values()),
                     'class_counts': dict(ctx.detection_count),
-                    'current_hour': ctx.current_hour
+                    'current_hour': ctx.current_hour,
+                    'current_vehicle_count': getattr(ctx, 'current_vehicle_count', 0),
+                    'traffic_status': getattr(ctx, 'traffic_status', 'Tidak Aktif')
                 }
             }
         return jsonify({'streams': resp, 'device': DEVICE})
@@ -536,6 +658,8 @@ def manage_global_config():
             GLOBAL_CONFIG['filter_classes'] = data['filter_classes']
             for ctx in streams.values():
                 ctx.config['filter_classes'] = list(GLOBAL_CONFIG['filter_classes'])
+        if 'auto_enhance' in data:
+            GLOBAL_CONFIG['auto_enhance'] = bool(data['auto_enhance'])
         return jsonify({'status': 'success'})
 
 @app.route('/api/streams/<stream_id>', methods=['DELETE'])
@@ -691,6 +815,10 @@ def update_config(stream_id):
     if 'roi_normalized' in data:
         ctx.config['roi_normalized'] = data['roi_normalized']
         save_all_roi()
+    if 'detect_speed_bale_padi' in data:
+        ctx.config['detect_speed_bale_padi'] = data['detect_speed_bale_padi']
+    if 'detect_traffic_jam' in data:
+        ctx.config['detect_traffic_jam'] = data['detect_traffic_jam']
         
     return jsonify({'status': 'success'})
 
@@ -729,5 +857,5 @@ def get_frame(stream_id):
     return jsonify({'status': 'error'}), 404
 
 if __name__ == '__main__':
-    logger.info("Starting Multi-Camera YOLOv8 Web App...")
-    app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)
+    logger.info("Starting Multi-Camera YOLOv8 Web App on Port 5000...")
+    app.run(host='0.0.0.0', port=5000, debug=True, threaded=True)
