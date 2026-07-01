@@ -1,7 +1,5 @@
 # 📖 YOLOv8 Multi-Camera Intelligent Monitor - Project Documentation
 
-**Status:** Production Ready ✅
-
 Dokumen ini disusun sebagai rujukan komprehensif terkait rancang bangun, logika algoritma, arsitektur sistem, struktur berkas, hingga panduan pemeliharaan dari aplikasi **YOLOv8 Multi-Camera Intelligent Monitor**. Dokumentasi ini dirancang agar dapat memenuhi kebutuhan penulisan laporan/tugas akhir akademis, sekaligus menjadi buku panduan lengkap saat proyek dialihkelolakan (*handoff*) ke pengembang lain.
 
 ---
