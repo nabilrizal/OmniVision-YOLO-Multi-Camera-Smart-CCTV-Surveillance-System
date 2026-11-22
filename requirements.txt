@@ -1,6 +1,11 @@
-flask-cors==4.0.0
+flask
+flask-cors
 ultralytics
+openvino
 opencv-python
 numpy
 playwright
 deep-sort-realtime
+scipy
+matplotlib
+lap

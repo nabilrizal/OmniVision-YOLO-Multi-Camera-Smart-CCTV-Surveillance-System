@@ -186,6 +186,21 @@ function selectStream(s_id) {
     
     const trafficJamCb = document.getElementById('detect_traffic_jam');
     if (trafficJamCb) trafficJamCb.checked = ctx.detect_traffic_jam || false;
+
+    const setVal = (id, value) => {
+        const el = document.getElementById(id);
+        if (el) el.value = value;
+    };
+    setVal('m_per_px', ctx.m_per_px || '');
+    setVal('speed_filter', ctx.speed_filter || 'ema');
+    setVal('speed_filter_tau', ctx.speed_filter_tau || 0.5);
+    setVal('speed_filter_cutoff', ctx.speed_filter_cutoff || 1.0);
+    setVal('speed_filter_fs', ctx.speed_filter_fs || 20.0);
+    setVal('traffic_debounce_s', ctx.traffic_debounce_s || 2.0);
+    const speedLogCb = document.getElementById('enable_speed_log');
+    if (speedLogCb) speedLogCb.checked = ctx.enable_speed_log !== false;
+    const trafficLogCb = document.getElementById('enable_traffic_log');
+    if (trafficLogCb) trafficLogCb.checked = ctx.enable_traffic_log !== false;
     
     const speedControl = document.getElementById('speed_bale_padi_control');
     const speedCb = document.getElementById('detect_speed_bale_padi');
@@ -362,6 +377,11 @@ function updateStats(stats) {
     container.innerHTML = '';
     if (!stats) return;
     addStatBox('Current Hour', `${stats.current_hour}:00`);
+    if (stats.speed_unit === 'kmh') {
+        addStatBox('Avg Speed', `${(stats.avg_speed_kmh || 0).toFixed(1)} km/h`);
+    } else if (stats.avg_speed_px_s) {
+        addStatBox('Avg Speed', `${(stats.avg_speed_px_s || 0).toFixed(1)} px/s`);
+    }
     if (stats.traffic_status && stats.traffic_status !== 'Tidak Aktif') {
         addStatBox('Traffic Status', stats.traffic_status);
         addStatBox('Vehicles Count', stats.current_vehicle_count);

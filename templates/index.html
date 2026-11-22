@@ -226,6 +226,67 @@
                             style="margin: 0; cursor: pointer; display: inline;">Traffic Jam Detection (Early access)</label>
                     </div>
 
+                    <div class="form-group" style="margin-top: 0.75rem;">
+                        <label>Kalibrasi (m/px)</label>
+                        <input type="number" id="m_per_px" step="0.0001" min="0" placeholder="contoh 0.05"
+                            onchange="updateSelectedConfig('m_per_px', parseFloat(this.value) || 0);">
+                    </div>
+
+                    <div class="form-group" style="margin-top: 0.5rem;">
+                        <label>Filter Kecepatan</label>
+                        <select id="speed_filter" onchange="updateSelectedConfig('speed_filter', this.value);">
+                            <option value="ema">EMA (dt-aware)</option>
+                            <option value="ma">Moving Average</option>
+                            <option value="fir">FIR Hamming</option>
+                            <option value="butterworth">Butterworth IIR</option>
+                            <option value="median">Median</option>
+                            <option value="hampel">Hampel</option>
+                            <option value="hampel_ema">Hampel + EMA</option>
+                            <option value="hampel_ma">Hampel + Moving Average</option>
+                            <option value="none">Tanpa filter</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group" style="margin-top: 0.5rem;">
+                        <label>Konstanta EMA / window MA (detik)</label>
+                        <input type="number" id="speed_filter_tau" step="0.1" min="0.1"
+                            onchange="updateSelectedConfig('speed_filter_tau', parseFloat(this.value) || 0.5); updateSelectedConfig('speed_filter_window_s', parseFloat(this.value) || 0.5);">
+                    </div>
+
+                    <div class="form-group" style="margin-top: 0.5rem;">
+                        <label>Cutoff FIR/IIR (Hz)</label>
+                        <input type="number" id="speed_filter_cutoff" step="0.1" min="0.1"
+                            onchange="updateSelectedConfig('speed_filter_cutoff', parseFloat(this.value) || 1.0);">
+                    </div>
+
+                    <div class="form-group" style="margin-top: 0.5rem;">
+                        <label>Fs desain FIR/IIR (Hz)</label>
+                        <input type="number" id="speed_filter_fs" step="1" min="1"
+                            onchange="updateSelectedConfig('speed_filter_fs', parseFloat(this.value) || 20.0);">
+                    </div>
+
+                    <div class="form-group" style="margin-top: 0.5rem;">
+                        <label>Debounce status lalu lintas (detik)</label>
+                        <input type="number" id="traffic_debounce_s" step="0.5" min="0"
+                            onchange="updateSelectedConfig('traffic_debounce_s', parseFloat(this.value) || 0);">
+                    </div>
+
+                    <div class="form-group" style="display: flex; align-items: center; gap: 8px; margin-top: 0.5rem;">
+                        <input type="checkbox" id="enable_speed_log"
+                            onchange="updateSelectedConfig('enable_speed_log', this.checked)"
+                            style="width: auto; cursor: pointer;">
+                        <label for="enable_speed_log"
+                            style="margin: 0; cursor: pointer; display: inline;">Log kecepatan CSV</label>
+                    </div>
+
+                    <div class="form-group" style="display: flex; align-items: center; gap: 8px; margin-top: 0.5rem;">
+                        <input type="checkbox" id="enable_traffic_log"
+                            onchange="updateSelectedConfig('enable_traffic_log', this.checked)"
+                            style="width: auto; cursor: pointer;">
+                        <label for="enable_traffic_log"
+                            style="margin: 0; cursor: pointer; display: inline;">Log status lalu lintas CSV</label>
+                    </div>
+
                     <div class="form-group" id="roi_controls" style="display: none; margin-top: 0.5rem;">
                         <button id="btn_draw_roi" class="btn btn-primary" onclick="toggleDrawROI()"
                             style="width: 100%; margin-bottom: 0.5rem;">

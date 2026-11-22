@@ -48,8 +48,8 @@ CFG = {
     ),
 
     # ── Model ──────────────────────────────────
-    "model"         : "yolov8m.pt",        # Auto-download jika belum ada
-    "device"        : "0",                 # GPU, ganti "cpu" jika perlu
+    "model"         : "yolov8n.pt",                # Model deteksi (PyTorch, RTX 3050 CUDA)
+    "device"        : "0",                         # NVIDIA RTX 3050 via CUDA
 
     # ── Detection & Tracking ───────────────────
     "conf"          : 0.35,                # Confidence threshold
@@ -73,7 +73,7 @@ CFG = {
     "trail_length"  : 30,                  # Panjang trail dalam frame
 
     # ── Output ─────────────────────────────────
-    "output_dir"    : r"D:\CCTV_Output",   # Folder simpan screenshot & rekaman
+    "output_dir"    : os.path.join(os.path.dirname(os.path.abspath(__file__)), "CCTV_Output"),
     "save_video"    : False,               # Mulai rekam otomatis saat script jalan
     "video_fps"     : 15,                  # FPS output video
     "video_codec"   : "mp4v",             # Codec video output
@@ -451,7 +451,7 @@ def run(cfg: dict, logger: logging.Logger):
 
     # ── Load model ───────────────────────────────────────
     logger.info(f"Loading model: {cfg['model']}")
-    model = YOLO(cfg["model"])
+    model = YOLO(cfg["model"], task="detect")
     # Device ditentukan saat inferensi via parameter device= di model.track()
     # Tidak perlu model.to() karena Ultralytics handle ini secara internal
     class_names = model.names  # dict {id: nama}

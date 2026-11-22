@@ -4,6 +4,8 @@ __pycache__/
 *$py.class
 venv/
 env/
+.venv/
+yolo-arc/
 .env
 
 # YOLO Models
@@ -16,6 +18,12 @@ train-asset/
 uploads/
 roi.json
 roi_multi.json
+logs/
+analysis/output/*
+!analysis/output/brief_analisis.md
+analysis.zip
+CCTV_Output/
+*.avi
 
 # IDE / Editor
 .vscode/

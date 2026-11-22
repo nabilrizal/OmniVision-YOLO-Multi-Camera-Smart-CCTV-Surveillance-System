@@ -36,6 +36,8 @@ Aplikasi ini adalah sistem pemantauan cerdas berbasis web (*Web-based Dashboard*
 9. **Global Auto Enhance:** Fitur pencerahan (CLAHE) dan penajaman otomatis untuk memulihkan kualitas CCTV redup yang dapat dikendalikan melalui pengaturan global.
 10. **Speed Estimation (Bale Padi):** Implementasi komputasi rasio jarak dunia nyata ke piksel untuk menghitung estimasi kecepatan (km/h) objek pada pandangan CCTV khusus (Simpang Bale Padi).
 11. **Traffic Jam Detection (Early access):** Fitur analitik terpadu untuk mendeteksi status kemacetan jalan (Lancar hingga Macet Total) secara seketika berdasarkan kepadatan jumlah kendaraan dan analisis estimasi kecepatan laju (*average movement speed*) seluruh objek yang dilacak.
+12. **DSP Speed Logging:** Kecepatan per frame dihitung dari timestamp capture (`d/dt`), difilter secara online (EMA sadar `dt` atau moving average berbasis waktu), lalu ditulis ke CSV bersama kecepatan mentah dan hasil filter.
+13. **Debounced Traffic Status:** Status lalu lintas mentah dan status setelah debounce ditulis terpisah ke CSV, sehingga jumlah flicker sebelum/sesudah debounce dapat diukur secara offline.
 
 ---
 
@@ -50,6 +52,8 @@ Aplikasi ini adalah sistem pemantauan cerdas berbasis web (*Web-based Dashboard*
 | **AI Model** | Ultralytics YOLO | v8 | Inferensi deteksi objek/pose/segmentasi |
 | **Computer Vision** | OpenCV | Latest | Pemrosesan citra & ekstraksi RTSP |
 | **Tracking** | DeepSORT | Realtime | Algoritma pelacakan objek eksternal |
+| **Acceleration** | OpenVINO | 2024.4 | Inferensi Intel Arc GPU / CPU |
+| **DSP Analysis** | SciPy & Matplotlib | Latest | Analisis sampling, filter, spektrum, dan flicker |
 | **Web Scraper** | Playwright | Latest | Ekstraksi frame dari web terenkripsi |
 | **Concurrency** | Threading | Built-in | Pemrosesan multi-kamera paralel |
 
@@ -207,10 +211,20 @@ Sistem dapat memberikan filter terkait apa saja yang perlu di deteksi dan nantin
 ```text
 web_cctv/
 ├── app.py                  # Logika utama (Flask Server, Multi-threading, YOLO Routing)
+├── dsp_filters.py          # Filter online: EMA sadar dt dan moving average berbasis waktu
+├── dsp_logging.py          # Penulis CSV kecepatan dan status lalu lintas
+├── inference_cctv.py       # Script standalone tracking CCTV (OpenCV window)
+├── run.bat                 # Launcher Windows memakai venv D:\Workspace\Yolo\yolo-arc
 ├── roi_multi.json          # Tempat penyimpanan koordinat ROI secara permanen per stream
 ├── requirements.txt        # Daftar keseluruhan dependensi pustaka Python
-├── yolov8n.pt, dst.        # File bobot (Weights) model YOLOv8 (Detect, Seg, Pose)
 │
+├── analysis/               # Alat offline: spektrum, perbandingan filter, flicker debounce
+│   ├── analyze_speed_log.py
+│   ├── simulate_filters.py
+│   ├── traffic_flicker.py
+│   └── output/             # Hasil analisis (diabaikan git)
+│
+├── logs/                   # CSV kecepatan & status lalu lintas (diabaikan git)
 ├── train-asset/            # Direktori otomatis tempat hasil Auto-Screenshot tersimpan
 │
 ├── static/
@@ -221,49 +235,72 @@ web_cctv/
     └── index.html          # Kerangka DOM HTML utama dan komponen Modal/Card Sidebar
 ```
 
+Model YOLO (`.pt` dan `*_openvino_model`) disimpan di luar repo, yaitu
+`D:\Workspace\Yolo\models`.
+
 ---
 
 ## Setup & Development
 
 ### Prerequisites
 
-- **Python** v3.8+
-- **GPU (NVIDIA)** (Sangat disarankan) dengan CUDA Toolkit terpasang.
+- **Python** v3.10 (venv proyek: `D:\Workspace\Yolo\yolo-arc`)
+- **Intel Arc GPU** (opsional) melalui OpenVINO; tanpa GPU tetap jalan di CPU.
+- Model disimpan di `D:\Workspace\Yolo\models` (file `.pt` dan folder `*_openvino_model`).
 
 ### 1. Inisiasi Lingkungan Isolasi Python (Venv)
 
-```bash
-# Untuk Windows
-python -m venv env
-.\env\Scripts\activate
-
-# Untuk Linux/Mac
-python3 -m venv env
-source env/bin/activate
+```powershell
+# Lingkungan yang sudah dipakai proyek ini
+D:\Workspace\Yolo\yolo-arc\Scripts\python.exe -m venv D:\Workspace\Yolo\yolo-arc
+D:\Workspace\Yolo\yolo-arc\Scripts\activate
 ```
 
 ### 2. Instalasi Paket Ketergantungan Utilitas
 
-```bash
-pip install -r requirements.txt
-# ATAU manual:
-pip install flask ultralytics opencv-python deep-sort-realtime playwright flask-cors
+```powershell
+D:\Workspace\Yolo\yolo-arc\Scripts\python.exe -m pip install -r requirements.txt
 ```
-*Catatan Eksekusi GPU NVIDIA:* Copot versi bawaan PyTorch dan instal build khusus CUDA (misal `pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118`).
+
+Lingkungan ini memakai PyTorch CPU (`torch 2.3.1+cpu`) dan OpenVINO `2024.4.0`.
+Laptop ini tidak memiliki GPU NVIDIA, jadi jangan memasang build CUDA.
+Model OpenVINO dijalankan dengan `device='intel:gpu'`; model `.pt` otomatis
+memakai CPU. Konversi model ke OpenVINO dapat dilakukan dengan:
+
+```powershell
+D:\Workspace\Yolo\yolo-arc\Scripts\yolo export model=D:\Workspace\Yolo\models\yolov8n.pt format=openvino
+```
 
 ### 3. Inisialisasi Pustaka Mesin Chromium Scraper
 
 (Perlu dijalankan satu kali untuk fitur Scraper)
-```bash
-playwright install chromium
+```powershell
+D:\Workspace\Yolo\yolo-arc\Scripts\playwright install chromium
 ```
 
 ### 4. Peluncuran Peladen
 
-```bash
-python app.py
+```powershell
+# Cara utama di Windows
+run.bat
+
+# Atau langsung
+D:\Workspace\Yolo\yolo-arc\Scripts\python.exe app.py
 ```
 Akses sistem via browser di: `http://localhost:5000`
+
+### 5. Analisis DSP (Offline)
+
+Log CSV ditulis ke `logs/` saat stream berjalan. Setelah data terkumpul:
+
+```powershell
+D:\Workspace\Yolo\yolo-arc\Scripts\python.exe analysis\simulate_filters.py
+D:\Workspace\Yolo\yolo-arc\Scripts\python.exe analysis\analyze_speed_log.py "logs\log_speed_default_YYYYMMDD_HHMMSS.csv"
+D:\Workspace\Yolo\yolo-arc\Scripts\python.exe analysis\traffic_flicker.py "logs\log_traffic_default_YYYYMMDD_HHMMSS.csv"
+```
+
+Penjelasan lengkap ada di `analysis/README.md`.
+
 
 ---
 
@@ -292,7 +329,7 @@ Pastikan folder `train-asset/` memiliki izin baca-tulis (I/O) (`chmod -R 755 tra
 ## Development Workflow
 
 ### Menambah Custom Model Cerdas (Custom Weights)
-Sistem memiliki utilitas penelusuran model pintar di `/api/models`. Jika entitas memiliki model buatan khusus (*Custom Trained Model*, misalnya mendeteksi Plat Nomor), cukup **tempatkan file bereksistensi `.pt` ke direktori utama (`web_cctv/`)**. Sistem dengan sendirinya memindai file tersebut dan menjadikannya opsi *Dropdown*.
+Sistem memiliki utilitas penelusuran model pintar di `/api/models`. Jika entitas memiliki model buatan khusus (*Custom Trained Model*, misalnya mendeteksi Plat Nomor), cukup **tempatkan file bereksistensi `.pt` atau folder `*_openvino_model` ke `D:\Workspace\Yolo\models`**. Sistem dengan sendirinya memindai file tersebut dan menjadikannya opsi *Dropdown*.
 
 ### Memodifikasi UI / Frontend
 Silakan ubah `static/style.css` untuk warna/tema. Pastikan tidak menghapus interupsi *pointer-events* pada Canvas UI agar sistem pembuatan Poligon ROI di `app.js` tetap berjalan mulus.
